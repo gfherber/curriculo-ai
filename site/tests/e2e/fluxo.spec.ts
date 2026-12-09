@@ -46,6 +46,7 @@ test("fluxo completo: monta, vê prévia, entra com código, paga (demo) e baixa
 
   // Vai para revisar e baixar
   await page.getByRole("button", { name: /6\. Revisar/ }).click();
+  await semRolagemLateral(page);
   await page.getByTestId("baixar").click();
   await page.waitForURL(/\/entrar/);
   await page.locator("#email").fill(`e2e-${Date.now()}@exemplo.com`);
