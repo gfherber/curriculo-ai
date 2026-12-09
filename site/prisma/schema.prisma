@@ -1,0 +1,176 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Conta do cliente: só o e-mail. Sem senha (entra com código de 6 dígitos).
+/// Apagada (com tudo o que é dela) depois de 90 dias sem acesso.
+model Usuario {
+  id           String      @id @default(cuid())
+  email        String      @unique
+  /// Plano de 30 dias: downloads ilimitados até esta data
+  passeAte     DateTime?
+  ultimoAcesso DateTime    @default(now())
+  criadoEm     DateTime    @default(now())
+  curriculos   Curriculo[]
+  sessoes      Sessao[]
+  documentos   Documento[]
+  pedidos      Pedido[]
+
+  @@index([ultimoAcesso])
+}
+
+/// Código de login enviado por e-mail. Guardamos só o hash.
+model CodigoLogin {
+  id         String    @id @default(cuid())
+  email      String
+  codigoHash String
+  expiraEm   DateTime
+  tentativas Int       @default(0)
+  usadoEm    DateTime?
+  ip         String?
+  criadoEm   DateTime  @default(now())
+
+  @@index([email, criadoEm])
+  @@index([ip, criadoEm])
+}
+
+model Sessao {
+  id        String   @id @default(cuid())
+  /// SHA-256 do token do cookie (o token em si nunca fica no banco)
+  tokenHash String   @unique
+  usuarioId String
+  usuario   Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  expiraEm  DateTime
+  criadoEm  DateTime @default(now())
+
+  @@index([usuarioId])
+}
+
+/// Currículo em edição. Sem conta, só quem tem o link secreto (token) abre.
+/// Com conta, só o dono abre.
+model Curriculo {
+  id           String      @id @default(cuid())
+  token        String      @unique
+  usuarioId    String?
+  usuario      Usuario?    @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  area         String
+  modelo       String
+  /// Conteúdo validado pelo esquema em src/lib/curriculo/tipos.ts
+  dados        Json
+  ip           String?
+  visitante    String?
+  utmSource    String?
+  utmMedium    String?
+  utmCampaign  String?
+  utmContent   String?
+  criadoEm     DateTime    @default(now())
+  atualizadoEm DateTime    @updatedAt
+  documentos   Documento[]
+  pedidos      Pedido[]
+
+  @@index([usuarioId])
+  @@index([usuarioId, atualizadoEm])
+  @@index([ip, criadoEm])
+  @@index([atualizadoEm])
+}
+
+/// Um download liberado: a "foto" do currículo no momento em que foi pago (ou baixado com o plano de 30 dias).
+/// O PDF é gerado na hora a partir daqui; nenhum arquivo fica guardado.
+model Documento {
+  id          String     @id @default(cuid())
+  usuarioId   String
+  usuario     Usuario    @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  curriculoId String?
+  curriculo   Curriculo? @relation(fields: [curriculoId], references: [id], onDelete: SetNull)
+  /// compra | passe
+  origem      String
+  pedidoId    String?    @unique
+  area        String
+  modelo      String
+  dados       Json
+  criadoEm    DateTime   @default(now())
+
+  @@index([usuarioId, criadoEm])
+}
+
+/// Um Pix. O token é o segredo do link da página de pagamento.
+/// Quando a conta é apagada, o pedido perde o vínculo e a "foto" do currículo, e fica só o registro financeiro.
+model Pedido {
+  id                String     @id @default(cuid())
+  token             String     @unique
+  /// download | passe30
+  tipo              String
+  valorCentavos     Int
+  usuarioId         String?
+  usuario           Usuario?   @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
+  curriculoId       String?
+  curriculo         Curriculo? @relation(fields: [curriculoId], references: [id], onDelete: SetNull)
+  /// Para "download": o currículo como estava na hora de pagar ({ area, modelo, dados })
+  foto              Json?
+  /// AGUARDANDO | PAGO | EXPIRADO
+  status            String     @default("AGUARDANDO")
+  /// demo | teste | producao
+  modo              String
+  mpOrderId         String?    @unique
+  pixCopiaCola      String?
+  pixQrBase64       String?
+  pixTicketUrl      String?
+  pixExpiraEm       DateTime?
+  pagoEm            DateTime?
+  valorPagoCentavos Int?
+  ultimaConsulta    DateTime?
+  visitante         String?
+  ip                String?
+  utmSource         String?
+  utmMedium         String?
+  utmCampaign       String?
+  utmContent        String?
+  criadoEm          DateTime   @default(now())
+  atualizadoEm      DateTime   @updatedAt
+
+  @@index([status, criadoEm])
+  @@index([ip, criadoEm])
+  @@index([usuarioId])
+}
+
+/// Cada notificação do Mercado Pago aceita (assinatura válida).
+model WebhookRecebido {
+  id         String   @id @default(cuid())
+  requestId  String   @unique
+  mpOrderId  String?
+  acao       String?
+  resultado  String?
+  recebidoEm DateTime @default(now())
+}
+
+/// Funil: visita, cv_iniciado, conta_criada, pix_gerado, pix_pago, download
+model Evento {
+  id          String   @id @default(cuid())
+  tipo        String
+  visitante   String?
+  caminho     String?
+  referencia  String?
+  utmSource   String?
+  utmMedium   String?
+  utmCampaign String?
+  utmContent  String?
+  criadoEm    DateTime @default(now())
+
+  @@index([tipo, criadoEm])
+  @@index([utmSource, criadoEm])
+}
+
+/// Tentativas de login no painel administrativo
+model TentativaLogin {
+  id       String   @id @default(cuid())
+  ip       String
+  ok       Boolean
+  criadoEm DateTime @default(now())
+
+  @@index([ip, criadoEm])
+}

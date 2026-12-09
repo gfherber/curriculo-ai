@@ -1,0 +1,18 @@
+{
+  "nome": "Curriculo.ai",
+  "dominio": "curriculo.ai",
+  "instagram": "@curriculo.ai",
+  "tiktok": "@curriculo.ai",
+  "youtube": "@curriculo.ai",
+  "emailContato": "contato@curriculo.ai",
+  "responsavel": "Nome do responsável (preencher)",
+  "documento": "CPF ou CNPJ do responsável (preencher)",
+  "cidadeUf": "Cidade/UF (preencher)",
+  "slogan": "Teu currículo pronto em minutos, do jeito que o recrutador lê.",
+  "precos": {
+    "download": { "centavos": 990, "titulo": "1 download", "resumo": "Baixa um currículo em PDF, sem marca d'água." },
+    "passe30": { "centavos": 1990, "titulo": "30 dias ilimitados", "resumo": "Downloads ilimitados por 30 dias, de qualquer currículo e modelo." }
+  },
+  "diasPasse": 30,
+  "diasRetencao": 90
+}

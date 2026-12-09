@@ -1,0 +1,15 @@
+node_modules/
+.env
+.env.*
+!.env.example
+.next/
+out/
+coverage/
+test-results/
+playwright-report/
+site/src/generated/
+*.log
+.DS_Store
+__pycache__/
+*.tsbuildinfo
+.netlify
