@@ -22,10 +22,15 @@ import {
 import { Folha } from "./Folha";
 import { SeletorModelo } from "./SeletorModelo";
 
+/**
+ * Editor do currículo: formulário em etapas, com salvamento automático e prévia ao vivo.
+ * `token` identifica o rascunho na URL e permite editar sem ter conta.
+ */
 type Props = { token: string; area: Area; modelo: string; dados: DadosCurriculo; marca: string; logado: boolean };
 
 const ETAPAS = ["Dados", "Resumo", "Experiência", "Formação", "Competências", "Revisar"] as const;
 
+// Itens em branco usados pelos botões "+ Adicionar". São copiados ({ ...vazio }) para não compartilhar o mesmo objeto.
 const vazioExp: Experiencia = { cargo: "", empresa: "", cidade: "", inicio: "", fim: "", atual: false, descricao: "" };
 const vazioForm: Formacao = { curso: "", instituicao: "", inicio: "", fim: "", situacao: "concluido" };
 const vazioCurso: Curso = { nome: "", instituicao: "", ano: "", horas: "" };
@@ -41,15 +46,19 @@ function mascaraMes(v: string) {
 }
 
 export function Editor(props: Props) {
+  // `dados` guarda exatamente o que foi digitado; a versão validada fica em `limpos`, logo abaixo.
   const [dados, setDados] = useState<DadosCurriculo>(props.dados);
   const [modelo, setModelo] = useState(props.modelo);
   const [etapa, setEtapa] = useState(0);
   const [previa, setPrevia] = useState(false);
   const [salvo, setSalvo] = useState<"" | "salvando" | "salvo" | "erro">("");
+  // Evita salvar logo ao abrir a página, quando nada mudou ainda.
   const primeiro = useRef(true);
+  // Último conteúdo ainda não confirmado pelo servidor. Fica em ref para não causar nova renderização.
   const pendente = useRef<string | null>(null);
   const topo = useRef<HTMLDivElement>(null);
 
+  // Prévia e progresso usam os dados já validados, sem alterar o que a pessoa está digitando.
   const limpos = useMemo(() => lerDados(dados), [dados]);
   const doc = useMemo(() => montarDocumento(limpos, props.area.id, modelo), [limpos, props.area.id, modelo]);
   const pct = progresso(limpos);
@@ -63,8 +72,10 @@ export function Editor(props: Props) {
           method: "PUT",
           headers: { "content-type": "application/json" },
           body: corpo,
+          // keepalive deixa o envio terminar mesmo se a página for fechada.
           keepalive: sair,
         });
+        // Só limpa se nada mudou durante o envio; senão, perderia a alteração mais nova.
         if (pendente.current === corpo) pendente.current = null;
         setSalvo(r.ok ? "salvo" : "erro");
       } catch {
@@ -79,6 +90,7 @@ export function Editor(props: Props) {
       primeiro.current = false;
       return;
     }
+    // Cada tecla cancela o envio anterior: só salva após 700 ms sem mudanças.
     const corpo = JSON.stringify({ dados, modelo });
     pendente.current = corpo;
     const t = setTimeout(() => enviar(corpo), 700);
@@ -86,6 +98,7 @@ export function Editor(props: Props) {
   }, [dados, modelo, enviar]);
 
   useEffect(() => {
+    // No celular, trocar de app pode encerrar a página sem aviso. Ao sair da tela, salva o que estiver pendente.
     const aoSair = () => {
       if (pendente.current && document.visibilityState === "hidden") enviar(pendente.current, true);
     };
@@ -94,6 +107,7 @@ export function Editor(props: Props) {
   }, [enviar]);
 
   useEffect(() => {
+    // Trava a rolagem do fundo enquanto a prévia em tela cheia está aberta.
     document.body.style.overflow = previa ? "hidden" : "";
   }, [previa]);
 
@@ -102,8 +116,11 @@ export function Editor(props: Props) {
     topo.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
+  // Altera um campo simples (nome, resumo...). O tipo K garante que o valor combina com o campo.
   const muda = <K extends keyof DadosCurriculo>(k: K, v: DadosCurriculo[K]) => setDados((d) => ({ ...d, [k]: v }));
 
+  // As quatro funções abaixo servem para todas as listas (experiências, formações, cursos...).
+  // Sempre criam uma lista nova, porque o React só percebe a mudança se a referência mudar.
   function mudaItem<K extends "experiencias" | "formacoes" | "cursos" | "idiomas" | "atividades">(
     k: K,
     i: number,
@@ -117,6 +134,7 @@ export function Editor(props: Props) {
   function tirarItem(k: "experiencias" | "formacoes" | "cursos" | "idiomas" | "atividades", i: number) {
     setDados((d) => ({ ...d, [k]: (d[k] as object[]).filter((_, j) => j !== i) }));
   }
+  // Troca o item de lugar com o de cima.
   function subirItem(k: "experiencias" | "formacoes" | "cursos" | "idiomas" | "atividades", i: number) {
     if (i === 0) return;
     setDados((d) => {
@@ -322,6 +340,7 @@ export function Editor(props: Props) {
               <h2>Competências</h2>
               <p className="suave" style={{ margin: 0 }}>Toque para marcar. Use as palavras que aparecem nas vagas: é o que o sistema do recrutador procura.</p>
               <div className="chips">
+                {/* Junta as sugestões da área com as adicionadas pela pessoa. O Set tira as repetidas. */}
                 {[...new Set([...props.area.competencias, ...dados.competencias])].map((c) => {
                   const marcado = dados.competencias.includes(c);
                   return (
@@ -381,6 +400,7 @@ export function Editor(props: Props) {
           )}
         </div>
 
+        {/* Na etapa Revisar, o botão de baixar substitui a navegação. */}
         {etapa < 5 && (
           <div className="flutuante">
             <div className="navegar">
@@ -400,6 +420,7 @@ export function Editor(props: Props) {
         )}
       </div>
 
+      {/* Prévia ao lado do formulário (telas largas). No celular, ela abre no modal abaixo. */}
       <aside className="lado-preview" aria-label="Prévia">
         <div className="pilha">
           <SeletorModelo area={props.area.id} valor={modelo} aoMudar={setModelo} />
@@ -435,6 +456,7 @@ export function Editor(props: Props) {
   );
 }
 
+/** Rótulo + campo + mensagem. O erro, quando existe, aparece no lugar da dica. */
 function Campo(p: { rotulo: string; id: string; dica?: string; erro?: string; children: React.ReactNode }) {
   return (
     <div className="campo">
@@ -445,6 +467,7 @@ function Campo(p: { rotulo: string; id: string; dica?: string; erro?: string; ch
   );
 }
 
+/** Campo de mês/ano com máscara. Só acusa erro a partir de 4 caracteres, para não reclamar no início da digitação. */
 function CampoMes(p: { rotulo: string; id: string; valor: string; aoMudar: (v: string) => void }) {
   const invalido = p.valor.length >= 4 && !RE_MES_ANO.test(p.valor);
   return (
@@ -454,6 +477,7 @@ function CampoMes(p: { rotulo: string; id: string; valor: string; aoMudar: (v: s
   );
 }
 
+/** Botões de cada item das listas. O primeiro item não mostra "Subir". */
 function AcoesItem({ i, subir, tirar }: { i: number; subir: () => void; tirar: () => void }) {
   return (
     <div className="item-acoes">
@@ -469,6 +493,7 @@ function AcoesItem({ i, subir, tirar }: { i: number; subir: () => void; tirar: (
   );
 }
 
+/** Campo para incluir uma competência fora das sugestões da área. */
 function NovaCompetencia({ aoAdicionar }: { aoAdicionar: (c: string) => void }) {
   const [v, setV] = useState("");
   const add = () => {
@@ -485,6 +510,7 @@ function NovaCompetencia({ aoAdicionar }: { aoAdicionar: (c: string) => void }) 
         maxLength={50}
         onChange={(e) => setV(e.target.value)}
         onKeyDown={(e) => {
+          // Enter adiciona a competência em vez de acionar o comportamento padrão do navegador.
           if (e.key === "Enter") {
             e.preventDefault();
             add();
@@ -498,7 +524,9 @@ function NovaCompetencia({ aoAdicionar }: { aoAdicionar: (c: string) => void }) 
   );
 }
 
+/** Lista o que falta preencher. Cada item leva para a etapa certa; nada aqui impede de baixar. */
 function Pendencias({ d, irPara }: { d: DadosCurriculo; irPara: (n: number) => void }) {
+  // [nome do campo, número da etapa em ETAPAS]
   const faltas: [string, number][] = [];
   if (!d.nome) faltas.push(["Nome", 0]);
   if (!d.telefone && !d.email) faltas.push(["Telefone ou e-mail", 0]);
@@ -521,6 +549,7 @@ function Pendencias({ d, irPara }: { d: DadosCurriculo; irPara: (n: number) => v
   );
 }
 
+/** Importa o PDF do LinkedIn. O servidor lê o arquivo, junta com o currículo salvo e devolve o resultado. */
 function Importar({ token, aoImportar }: { token: string; aoImportar: (d: DadosCurriculo) => void }) {
   const [aberto, setAberto] = useState(false);
   const [estado, setEstado] = useState<"" | "lendo" | "ok" | "erro">("");
